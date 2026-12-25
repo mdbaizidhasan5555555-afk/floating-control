@@ -18,9 +18,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var startBtn: Button
+    private lateinit var statusText: TextView
     private lateinit var preview: PreviewView
     private var running = false
 
@@ -75,6 +77,13 @@ class MainActivity : Activity() {
             setOnClickListener { onStartStop() }
         }
         root.addView(startBtn)
+        statusText = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFF666666.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        }
+        root.addView(statusText)
 
         root.addView(TextView(this).apply {
             text = "Pen size"
@@ -162,27 +171,48 @@ class MainActivity : Activity() {
             running -> "Stop"
             else -> "Start"
         }
+        if (::statusText.isInitialized) {
+            statusText.text = when {
+                !Settings.canDrawOverlays(this) -> "Tap the button and allow display over other apps"
+                running -> "Floating icon is on"
+                else -> "Tap Start to show the floating icon"
+            }
+        }
     }
 
     private fun onStartStop() {
-        if (!Settings.canDrawOverlays(this)) {
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-            )
-            return
+        try {
+            if (!Settings.canDrawOverlays(this)) {
+                statusText.text = "Allow display over other apps, then come back"
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (e: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                    } catch (e2: Exception) {
+                        Toast.makeText(this, "Settings open failed: " + e2.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                return
+            }
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+            }
+            if (OverlayService.running) {
+                stopService(Intent(this, OverlayService::class.java))
+                Toast.makeText(this, "Floating icon stopped", Toast.LENGTH_SHORT).show()
+            } else {
+                val i = Intent(this, OverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                statusText.text = "Starting..."
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Start failed: " + e.message, Toast.LENGTH_LONG).show()
+            statusText.text = "Start failed: " + e.message
         }
-        if (running) {
-            stopService(Intent(this, OverlayService::class.java))
-            running = false
-        } else {
-            val i = Intent(this, OverlayService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
-            running = true
-        }
-        updateButton()
+        startBtn.postDelayed({ updateButton() }, 600)
     }
 
     private fun refreshService() {

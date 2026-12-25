@@ -21,6 +21,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.Toast
+import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
 
@@ -31,8 +33,8 @@ class OverlayService : Service() {
     private var drawView: DrawView? = null
     private var penOn = false
     private var expanded = false
-    private val iconParams = overlayParams(dp(38), dp(38)).apply { x = 0; y = dp(220) }
-    private val panelParams = overlayParams(dp(56), WindowManager.LayoutParams.WRAP_CONTENT)
+    private lateinit var iconParams: WindowManager.LayoutParams
+    private lateinit var panelParams: WindowManager.LayoutParams
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -48,10 +50,23 @@ class OverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        running = true
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        startForeground(1, buildNotification())
-        showIcon()
+        iconParams = overlayParams(dp(38), dp(38)).apply { x = 0; y = dp(220) }
+        panelParams = overlayParams(dp(56), WindowManager.LayoutParams.WRAP_CONTENT)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(1, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(1, buildNotification())
+            }
+            showIcon()
+            running = true
+            Toast.makeText(this, "Floating icon started", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            running = false
+            Toast.makeText(this, "Start failed: " + e.message, Toast.LENGTH_LONG).show()
+            stopSelf()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
