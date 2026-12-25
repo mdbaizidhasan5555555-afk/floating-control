@@ -15,7 +15,9 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -25,6 +27,8 @@ import android.widget.Toast
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
@@ -35,6 +39,7 @@ class OverlayService : Service() {
     private var expanded = false
     private lateinit var iconParams: WindowManager.LayoutParams
     private lateinit var panelParams: WindowManager.LayoutParams
+    private val repeatHandler = Handler(Looper.getMainLooper())
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -51,8 +56,8 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        iconParams = overlayParams(dp(38), dp(38)).apply { x = 0; y = dp(220) }
-        panelParams = overlayParams(dp(56), WindowManager.LayoutParams.WRAP_CONTENT)
+        iconParams = overlayParams(dp(42), dp(42)).apply { x = 0; y = dp(220) }
+        panelParams = overlayParams(dp(46), WindowManager.LayoutParams.WRAP_CONTENT)
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(1, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -117,8 +122,8 @@ class OverlayService : Service() {
                     if (moved) {
                         val sw = resources.displayMetrics.widthPixels
                         val sh = resources.displayMetrics.heightPixels
-                        iconParams.x = (startX + dx).coerceIn(0, sw - dp(38))
-                        iconParams.y = (startY + dy).coerceIn(0, sh - dp(38))
+                        iconParams.x = (startX + dx).coerceIn(0, sw - dp(42))
+                        iconParams.y = (startY + dy).coerceIn(0, sh - dp(42))
                         wm.updateViewLayout(icon, iconParams)
                         if (expanded) positionPanel()
                     }
@@ -134,13 +139,51 @@ class OverlayService : Service() {
         wm.addView(icon, iconParams)
     }
 
-    private fun panelButton(kind: PanelButtonView.Kind, sizeDp: Int = 40, action: () -> Unit): PanelButtonView {
+    private fun panelButton(kind: PanelButtonView.Kind, sizeDp: Int = 34, action: () -> Unit): PanelButtonView {
         return PanelButtonView(this, kind).apply {
             layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
-                topMargin = dp(4); bottomMargin = dp(4)
+                topMargin = dp(3); bottomMargin = dp(3)
                 gravity = Gravity.CENTER_HORIZONTAL
             }
             setOnClickListener { action() }
+        }
+    }
+
+    private fun volumeButton(kind: PanelButtonView.Kind, direction: Int): PanelButtonView {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        fun step() = audio.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI
+        )
+        return PanelButtonView(this, kind).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                topMargin = dp(3); bottomMargin = dp(3)
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            var repeater: Runnable? = null
+            setOnTouchListener { v, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.alpha = 0.75f; v.scaleX = 0.94f; v.scaleY = 0.94f
+                        step() // single click = one step
+                        val r = object : Runnable {
+                            override fun run() {
+                                step() // hold = keeps stepping
+                                repeatHandler.postDelayed(this, 120)
+                            }
+                        }
+                        repeater = r
+                        repeatHandler.postDelayed(r, 420)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f
+                        repeater?.let { repeatHandler.removeCallbacks(it) }
+                        repeater = null
+                        true
+                    }
+                    else -> false
+                }
+            }
         }
     }
 
@@ -150,30 +193,25 @@ class OverlayService : Service() {
 
     private fun showPanel() {
         if (panelView != null) { expanded = true; positionPanel(); return }
-        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         // Small vertical white pill like Boss's screenshot, icon-only round
-        // buttons (no text labels): Vol+, Vol-, Pen (red), erase, X.
+        // buttons (no text, no plus, no close): volume up/down arcs, Pen (red), erase.
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(28).toFloat()
-                setColor(Color.WHITE)
-                setStroke(dp(1), 0x22000000)
+                cornerRadius = dp(23).toFloat()
+                colors = intArrayOf(Color.WHITE, 0xFFF1F4F6.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                setStroke(dp(1), 0x1F063B2A)
             }
-            elevation = dp(6).toFloat()
+            elevation = dp(8).toFloat()
         }
-        panel.addView(panelButton(PanelButtonView.Kind.VOL_UP) {
-            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
-        })
-        panel.addView(panelButton(PanelButtonView.Kind.VOL_DOWN) {
-            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
-        })
+        panel.addView(volumeButton(PanelButtonView.Kind.VOL_UP, AudioManager.ADJUST_RAISE))
+        panel.addView(volumeButton(PanelButtonView.Kind.VOL_DOWN, AudioManager.ADJUST_LOWER))
         panel.addView(panelButton(PanelButtonView.Kind.PEN) { togglePen() })
-        panel.addView(panelButton(PanelButtonView.Kind.ERASE, sizeDp = 34) { drawView?.clearAll() })
-        panel.addView(panelButton(PanelButtonView.Kind.CLOSE) { stopSelf() })
+        panel.addView(panelButton(PanelButtonView.Kind.ERASE, sizeDp = 28) { drawView?.clearAll() })
         panelView = panel
         expanded = true
         positionPanel()
@@ -185,13 +223,14 @@ class OverlayService : Service() {
         val sw = resources.displayMetrics.widthPixels
         val sh = resources.displayMetrics.heightPixels
         // Panel sits beside the icon; flips side near the right edge, clamps at top.
-        panelParams.x = if (iconParams.x > sw / 2) iconParams.x - dp(58) else iconParams.x + dp(40)
-        panelParams.x = panelParams.x.coerceIn(0, sw - dp(56))
-        panelParams.y = iconParams.y.coerceIn(0, sh - dp(260))
+        panelParams.x = if (iconParams.x > sw / 2) iconParams.x - dp(48) else iconParams.x + dp(44)
+        panelParams.x = panelParams.x.coerceIn(0, sw - dp(46))
+        panelParams.y = iconParams.y.coerceIn(0, sh - dp(190))
         if (panel.parent != null) wm.updateViewLayout(panel, panelParams)
     }
 
     private fun hidePanel() {
+        repeatHandler.removeCallbacksAndMessages(null)
         panelView?.let { if (it.parent != null) wm.removeView(it) }
         panelView = null
         expanded = false
@@ -217,6 +256,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        repeatHandler.removeCallbacksAndMessages(null)
         running = false
         hidePanel()
         drawView?.let { if (it.parent != null) wm.removeView(it) }
@@ -243,9 +283,35 @@ class IconView(context: Context) : View(context) {
         color = 0xFF1A1A1A.toInt(); style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
     }
 
+    private val ringMain = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND
+    }
+    private val ringEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF063B2A.toInt(); style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat(); val h = height.toFloat()
+        // Wavy flower-like (scalloped) ring around the icon; transparent inside.
+        val cx = w / 2f; val cy = h / 2f
+        val baseR = w * 0.40f; val wave = w * 0.045f
+        val ring = Path()
+        for (i in 0..144) {
+            val a = i / 144.0 * 2.0 * Math.PI
+            val r = baseR + wave * sin(a * 12.0).toFloat()
+            val x = cx + r * cos(a).toFloat(); val y = cy + r * sin(a).toFloat()
+            if (i == 0) ring.moveTo(x, y) else ring.lineTo(x, y)
+        }
+        ring.close()
+        ringEdge.strokeWidth = w * 0.085f
+        canvas.drawPath(ring, ringEdge)
+        ringMain.strokeWidth = w * 0.055f
+        canvas.drawPath(ring, ringMain)
+        // Speaker + pen symbol, centred inside the ring.
+        canvas.save()
+        canvas.translate(w * 0.20f, h * 0.20f)
+        canvas.scale(0.60f, 0.60f)
         edge.strokeWidth = w * 0.045f
         // Speaker
         val speaker = Path().apply {
@@ -272,12 +338,13 @@ class IconView(context: Context) : View(context) {
         }
         canvas.drawPath(pen, edge)
         canvas.drawPath(pen, fill)
+        canvas.restore()
     }
 }
 
 /** Small round icon-only panel button, drawn like Boss's screenshot. */
 class PanelButtonView(context: Context, private val kind: Kind) : View(context) {
-    enum class Kind { VOL_UP, VOL_DOWN, PEN, ERASE, CLOSE }
+    enum class Kind { VOL_UP, VOL_DOWN, PEN, ERASE }
 
     private val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (kind == Kind.PEN) 0xFFE8112D.toInt() else Color.WHITE
@@ -315,11 +382,10 @@ class PanelButtonView(context: Context, private val kind: Kind) : View(context) 
                     close()
                 }
                 canvas.drawPath(speaker, glyphFill)
+                // No plus sign: up = two sound arcs, down = one small arc.
+                canvas.drawArc(w * 0.50f, h * 0.38f, w * 0.72f, h * 0.62f, -55f, 110f, false, glyph)
                 if (kind == Kind.VOL_UP) {
-                    canvas.drawLine(w * 0.68f, h * 0.50f, w * 0.82f, h * 0.50f, glyph)
-                    canvas.drawLine(w * 0.75f, h * 0.43f, w * 0.75f, h * 0.57f, glyph)
-                } else {
-                    canvas.drawArc(w * 0.50f, h * 0.32f, w * 0.84f, h * 0.68f, -55f, 110f, false, glyph)
+                    canvas.drawArc(w * 0.46f, h * 0.26f, w * 0.90f, h * 0.74f, -55f, 110f, false, glyph)
                 }
             }
             Kind.PEN -> {
@@ -343,12 +409,7 @@ class PanelButtonView(context: Context, private val kind: Kind) : View(context) 
                     close()
                 }
                 canvas.drawPath(box, glyph)
-                canvas.drawLine(w * 0.54f, h * 0.43f, w * 0.68f, h * 0.57f, glyph)
-                canvas.drawLine(w * 0.68f, h * 0.43f, w * 0.54f, h * 0.57f, glyph)
-            }
-            Kind.CLOSE -> {
-                canvas.drawLine(w * 0.36f, h * 0.36f, w * 0.64f, h * 0.64f, glyph)
-                canvas.drawLine(w * 0.64f, h * 0.36f, w * 0.36f, h * 0.64f, glyph)
+                canvas.drawLine(w * 0.52f, h * 0.50f, w * 0.70f, h * 0.50f, glyph)
             }
         }
     }

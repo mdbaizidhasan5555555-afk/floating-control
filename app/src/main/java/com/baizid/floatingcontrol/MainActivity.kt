@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -38,39 +39,62 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(36), dp(24), dp(24))
-            setBackgroundColor(Color.WHITE)
+            setPadding(dp(20), dp(32), dp(20), dp(24))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFF7FAF8.toInt(), 0xFFEAF1EE.toInt())
+            )
         }
 
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(24), dp(20), dp(20))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat(); setColor(Color.WHITE)
+                setStroke(dp(1), 0x14063B2A)
+            }
+            elevation = dp(3).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16) }
+        }
+        root.addView(header)
         val icon = IconView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(88), dp(88)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
         }
-        root.addView(icon)
+        header.addView(icon)
 
-        root.addView(TextView(this).apply {
+        header.addView(TextView(this).apply {
             text = "Floating Control"
-            textSize = 24f
+            textSize = 26f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = 0.01f
             setTextColor(0xFF063B2A.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(14), 0, dp(4))
         })
-        root.addView(TextView(this).apply {
-            text = "Volume + Pen"
+        header.addView(TextView(this).apply {
+            text = "Volume and Pen"
             textSize = 14f
             setTextColor(0xFF666666.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(24))
+            setPadding(0, 0, 0, 0)
         })
 
         startBtn = Button(this).apply {
-            textSize = 17f
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = 0.08f
             setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(28).toFloat()
-                setColor(0xFF063B2A.toInt())
-            }
+            elevation = dp(4).toFloat()
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF0A5C40.toInt(), 0xFF063B2A.toInt())
+            ).apply { cornerRadius = dp(28).toFloat() }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(56)
             )
@@ -85,11 +109,26 @@ class MainActivity : Activity() {
         }
         root.addView(statusText)
 
-        root.addView(TextView(this).apply {
+        val penCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(18))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat(); setColor(Color.WHITE)
+                setStroke(dp(1), 0x14063B2A)
+            }
+            elevation = dp(3).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(20) }
+        }
+        root.addView(penCard)
+        penCard.addView(TextView(this).apply {
             text = "Pen size"
             textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(0xFF063B2A.toInt())
-            setPadding(0, dp(32), 0, dp(6))
+            setPadding(0, 0, 0, dp(10))
         })
 
         preview = PreviewView(this).apply {
@@ -98,12 +137,12 @@ class MainActivity : Activity() {
             )
             background = GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
-                setColor(0xFFF2F5F3.toInt())
+                setColor(0xFFF2F5F3.toInt()); setStroke(dp(1), 0x14063B2A)
             }
             strokeWidthPx = Prefs.strokeWidth(this@MainActivity)
             penColor = Prefs.penColor(this@MainActivity)
         }
-        root.addView(preview)
+        penCard.addView(preview)
 
         val seek = SeekBar(this).apply {
             max = 38
@@ -123,7 +162,7 @@ class MainActivity : Activity() {
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
             })
         }
-        root.addView(seek)
+        penCard.addView(seek)
 
         // Pen colours
         val colors = listOf(
@@ -142,7 +181,7 @@ class MainActivity : Activity() {
                     setColor(c)
                     setStroke(dp(2), 0xFFDDDDDD.toInt())
                 }
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
                     leftMargin = dp(8); rightMargin = dp(8)
                 }
                 setOnClickListener {
@@ -153,7 +192,7 @@ class MainActivity : Activity() {
                 }
             })
         }
-        root.addView(row)
+        penCard.addView(row)
 
         setContentView(root)
         updateButton()
