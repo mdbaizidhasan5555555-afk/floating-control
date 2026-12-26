@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -88,7 +89,7 @@ class OverlayService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle("Floating Control")
             .setContentIntent(open)
             .setOngoing(true)
@@ -230,55 +231,16 @@ class OverlayService : Service() {
     }
 }
 
-/** Speaker-only floating icon inside a normal round circle ring. */
+/** Boss's character image as the floating icon, round, small. */
 class IconView(context: Context) : View(context) {
-    // Dark symbol like Boss's screenshot; thin white edge only so it stays
-    // visible on dark screens - no circle/background behind it.
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A1A1A.toInt() }
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE; style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND
-    }
-    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF1A1A1A.toInt(); style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
-    }
-
-    private val ringMain = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE; style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND
-    }
-    private val ringEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF063B2A.toInt(); style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND
-    }
+    private val bitmap = BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_img)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat(); val h = height.toFloat()
-        // Normal round circle ring around the icon; transparent inside.
-        val cx = w / 2f; val cy = h / 2f
-        val r = w * 0.42f
-        ringEdge.strokeWidth = w * 0.085f
-        canvas.drawCircle(cx, cy, r, ringEdge)
-        ringMain.strokeWidth = w * 0.055f
-        canvas.drawCircle(cx, cy, r, ringMain)
-        // Speaker symbol, centred inside the ring.
-        canvas.save()
-        canvas.translate(w * 0.20f, h * 0.20f)
-        canvas.scale(0.60f, 0.60f)
-        edge.strokeWidth = w * 0.045f
-        // Speaker
-        val speaker = Path().apply {
-            moveTo(w * 0.10f, h * 0.40f)
-            lineTo(w * 0.26f, h * 0.40f)
-            lineTo(w * 0.48f, h * 0.20f)
-            lineTo(w * 0.48f, h * 0.80f)
-            lineTo(w * 0.26f, h * 0.60f)
-            lineTo(w * 0.10f, h * 0.60f)
-            close()
+        if (bitmap != null) {
+            canvas.drawBitmap(bitmap, null, android.graphics.RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
         }
-        canvas.drawPath(speaker, edge)
-        canvas.drawPath(speaker, fill)
-        arc.strokeWidth = w * 0.09f
-        canvas.drawArc(w * 0.42f, h * 0.28f, w * 0.78f, h * 0.72f, -55f, 110f, false, arc)
-        canvas.restore()
     }
 }
 

@@ -9,8 +9,8 @@ android {
         applicationId = "com.baizid.floatingcontrol"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
@@ -22,3 +22,18 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
 }
+
+// Boss's icon image is stored as base64 text (icon.png.b64) so it can be
+// pushed as text; decode it to a real PNG drawable before resources merge.
+val decodeIcon = tasks.register("decodeIcon") {
+    val b64 = layout.projectDirectory.file("src/main/assets/icon.png.b64")
+    val out = layout.projectDirectory.file("src/main/res/drawable-nodpi/ic_launcher_img.png")
+    inputs.file(b64)
+    outputs.file(out)
+    doLast {
+        val bytes = java.util.Base64.getMimeDecoder().decode(b64.asFile.readText())
+        out.asFile.parentFile.mkdirs()
+        out.asFile.writeBytes(bytes)
+    }
+}
+tasks.named("preBuild") { dependsOn(decodeIcon) }
