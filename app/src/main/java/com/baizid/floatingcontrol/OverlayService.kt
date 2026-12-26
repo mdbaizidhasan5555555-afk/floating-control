@@ -27,8 +27,6 @@ import android.widget.Toast
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
@@ -56,8 +54,8 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        iconParams = overlayParams(dp(42), dp(42)).apply { x = 0; y = dp(220) }
-        panelParams = overlayParams(dp(46), WindowManager.LayoutParams.WRAP_CONTENT)
+        iconParams = overlayParams(dp(34), dp(34)).apply { x = 0; y = dp(220) }
+        panelParams = overlayParams(dp(38), WindowManager.LayoutParams.WRAP_CONTENT)
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(1, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -122,8 +120,8 @@ class OverlayService : Service() {
                     if (moved) {
                         val sw = resources.displayMetrics.widthPixels
                         val sh = resources.displayMetrics.heightPixels
-                        iconParams.x = (startX + dx).coerceIn(0, sw - dp(42))
-                        iconParams.y = (startY + dy).coerceIn(0, sh - dp(42))
+                        iconParams.x = (startX + dx).coerceIn(0, sw - dp(34))
+                        iconParams.y = (startY + dy).coerceIn(0, sh - dp(34))
                         wm.updateViewLayout(icon, iconParams)
                         if (expanded) positionPanel()
                     }
@@ -139,10 +137,10 @@ class OverlayService : Service() {
         wm.addView(icon, iconParams)
     }
 
-    private fun panelButton(kind: PanelButtonView.Kind, sizeDp: Int = 34, action: () -> Unit): PanelButtonView {
+    private fun panelButton(kind: PanelButtonView.Kind, sizeDp: Int = 28, action: () -> Unit): PanelButtonView {
         return PanelButtonView(this, kind).apply {
             layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
-                topMargin = dp(3); bottomMargin = dp(3)
+                topMargin = dp(2); bottomMargin = dp(2)
                 gravity = Gravity.CENTER_HORIZONTAL
             }
             setOnClickListener { action() }
@@ -155,8 +153,8 @@ class OverlayService : Service() {
             AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI
         )
         return PanelButtonView(this, kind).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-                topMargin = dp(3); bottomMargin = dp(3)
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                topMargin = dp(2); bottomMargin = dp(2)
                 gravity = Gravity.CENTER_HORIZONTAL
             }
             var repeater: Runnable? = null
@@ -198,10 +196,10 @@ class OverlayService : Service() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(5), dp(5), dp(5), dp(5))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(23).toFloat()
+                cornerRadius = dp(19).toFloat()
                 colors = intArrayOf(Color.WHITE, 0xFFF1F4F6.toInt())
                 orientation = GradientDrawable.Orientation.TOP_BOTTOM
                 setStroke(dp(1), 0x1F063B2A)
@@ -211,7 +209,7 @@ class OverlayService : Service() {
         panel.addView(volumeButton(PanelButtonView.Kind.VOL_UP, AudioManager.ADJUST_RAISE))
         panel.addView(volumeButton(PanelButtonView.Kind.VOL_DOWN, AudioManager.ADJUST_LOWER))
         panel.addView(panelButton(PanelButtonView.Kind.PEN) { togglePen() })
-        panel.addView(panelButton(PanelButtonView.Kind.ERASE, sizeDp = 28) { drawView?.clearAll() })
+        panel.addView(panelButton(PanelButtonView.Kind.ERASE, sizeDp = 24) { drawView?.clearAll() })
         panelView = panel
         expanded = true
         positionPanel()
@@ -222,10 +220,10 @@ class OverlayService : Service() {
         val panel = panelView ?: return
         val sw = resources.displayMetrics.widthPixels
         val sh = resources.displayMetrics.heightPixels
-        // Panel sits beside the icon; flips side near the right edge, clamps at top.
-        panelParams.x = if (iconParams.x > sw / 2) iconParams.x - dp(48) else iconParams.x + dp(44)
-        panelParams.x = panelParams.x.coerceIn(0, sw - dp(46))
-        panelParams.y = iconParams.y.coerceIn(0, sh - dp(190))
+        // Panel opens BELOW the icon, centred on it; flips above near the bottom.
+        panelParams.x = (iconParams.x + dp(17) - dp(19)).coerceIn(0, sw - dp(38))
+        val belowY = iconParams.y + dp(36)
+        panelParams.y = if (belowY + dp(130) <= sh) belowY else (iconParams.y - dp(132)).coerceAtLeast(0)
         if (panel.parent != null) wm.updateViewLayout(panel, panelParams)
     }
 
@@ -293,21 +291,13 @@ class IconView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat(); val h = height.toFloat()
-        // Wavy flower-like (scalloped) ring around the icon; transparent inside.
+        // Normal round circle ring around the icon; transparent inside.
         val cx = w / 2f; val cy = h / 2f
-        val baseR = w * 0.40f; val wave = w * 0.045f
-        val ring = Path()
-        for (i in 0..144) {
-            val a = i / 144.0 * 2.0 * Math.PI
-            val r = baseR + wave * sin(a * 12.0).toFloat()
-            val x = cx + r * cos(a).toFloat(); val y = cy + r * sin(a).toFloat()
-            if (i == 0) ring.moveTo(x, y) else ring.lineTo(x, y)
-        }
-        ring.close()
+        val r = w * 0.42f
         ringEdge.strokeWidth = w * 0.085f
-        canvas.drawPath(ring, ringEdge)
+        canvas.drawCircle(cx, cy, r, ringEdge)
         ringMain.strokeWidth = w * 0.055f
-        canvas.drawPath(ring, ringMain)
+        canvas.drawCircle(cx, cy, r, ringMain)
         // Speaker + pen symbol, centred inside the ring.
         canvas.save()
         canvas.translate(w * 0.20f, h * 0.20f)
