@@ -32,7 +32,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Floating volume and screen pen control icon" />
+                android:value="Floating volume control icon" />
         </service>
     </application>
 </manifest>

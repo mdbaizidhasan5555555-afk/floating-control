@@ -32,8 +32,6 @@ class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private var iconView: IconView? = null
     private var panelView: LinearLayout? = null
-    private var drawView: DrawView? = null
-    private var penOn = false
     private var expanded = false
     private lateinit var iconParams: WindowManager.LayoutParams
     private lateinit var panelParams: WindowManager.LayoutParams
@@ -74,11 +72,6 @@ class OverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
-        // Refresh pen settings if changed in the app while running.
-        drawView?.let {
-            it.strokeWidthPx = Prefs.strokeWidth(this)
-            it.penColor = Prefs.penColor(this)
-        }
         return START_STICKY
     }
 
@@ -137,16 +130,6 @@ class OverlayService : Service() {
         wm.addView(icon, iconParams)
     }
 
-    private fun panelButton(kind: PanelButtonView.Kind, sizeDp: Int = 28, action: () -> Unit): PanelButtonView {
-        return PanelButtonView(this, kind).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
-                topMargin = dp(2); bottomMargin = dp(2)
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            setOnClickListener { action() }
-        }
-    }
-
     private fun volumeButton(kind: PanelButtonView.Kind, direction: Int): PanelButtonView {
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         fun step() = audio.adjustStreamVolume(
@@ -192,7 +175,7 @@ class OverlayService : Service() {
     private fun showPanel() {
         if (panelView != null) { expanded = true; positionPanel(); return }
         // Small vertical white pill like Boss's screenshot, icon-only round
-        // buttons (no text, no plus, no close): volume up/down arcs, Pen (red), erase.
+        // buttons (no text, no plus, no close): volume up/down arcs only.
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -208,8 +191,6 @@ class OverlayService : Service() {
         }
         panel.addView(volumeButton(PanelButtonView.Kind.VOL_UP, AudioManager.ADJUST_RAISE))
         panel.addView(volumeButton(PanelButtonView.Kind.VOL_DOWN, AudioManager.ADJUST_LOWER))
-        panel.addView(panelButton(PanelButtonView.Kind.PEN) { togglePen() })
-        panel.addView(panelButton(PanelButtonView.Kind.ERASE, sizeDp = 24) { drawView?.clearAll() })
         panelView = panel
         expanded = true
         positionPanel()
@@ -223,7 +204,7 @@ class OverlayService : Service() {
         // Panel opens BELOW the icon, centred on it; flips above near the bottom.
         panelParams.x = (iconParams.x + dp(17) - dp(19)).coerceIn(0, sw - dp(38))
         val belowY = iconParams.y + dp(36)
-        panelParams.y = if (belowY + dp(130) <= sh) belowY else (iconParams.y - dp(132)).coerceAtLeast(0)
+        panelParams.y = if (belowY + dp(76) <= sh) belowY else (iconParams.y - dp(78)).coerceAtLeast(0)
         if (panel.parent != null) wm.updateViewLayout(panel, panelParams)
     }
 
@@ -234,32 +215,12 @@ class OverlayService : Service() {
         expanded = false
     }
 
-    private fun togglePen() {
-        penOn = !penOn
-        if (penOn) {
-            val dv = DrawView(this)
-            drawView = dv
-            val p = overlayParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT
-            )
-            wm.addView(dv, p)
-            // Keep icon and panel above the drawing layer.
-            iconView?.let { wm.removeView(it); wm.addView(it, iconParams) }
-            panelView?.let { wm.removeView(it); wm.addView(it, panelParams) }
-        } else {
-            drawView?.let { if (it.parent != null) wm.removeView(it) }
-            drawView = null
-        }
-    }
-
     override fun onDestroy() {
         repeatHandler.removeCallbacksAndMessages(null)
         running = false
         hidePanel()
-        drawView?.let { if (it.parent != null) wm.removeView(it) }
         iconView?.let { if (it.parent != null) wm.removeView(it) }
-        drawView = null; iconView = null
+        iconView = null
         super.onDestroy()
     }
 
@@ -269,7 +230,7 @@ class OverlayService : Service() {
     }
 }
 
-/** Speaker + pen floating icon, no background: just the symbol, transparent around it. */
+/** Speaker-only floating icon inside a normal round circle ring. */
 class IconView(context: Context) : View(context) {
     // Dark symbol like Boss's screenshot; thin white edge only so it stays
     // visible on dark screens - no circle/background behind it.
@@ -298,7 +259,7 @@ class IconView(context: Context) : View(context) {
         canvas.drawCircle(cx, cy, r, ringEdge)
         ringMain.strokeWidth = w * 0.055f
         canvas.drawCircle(cx, cy, r, ringMain)
-        // Speaker + pen symbol, centred inside the ring.
+        // Speaker symbol, centred inside the ring.
         canvas.save()
         canvas.translate(w * 0.20f, h * 0.20f)
         canvas.scale(0.60f, 0.60f)
@@ -317,37 +278,26 @@ class IconView(context: Context) : View(context) {
         canvas.drawPath(speaker, fill)
         arc.strokeWidth = w * 0.09f
         canvas.drawArc(w * 0.42f, h * 0.28f, w * 0.78f, h * 0.72f, -55f, 110f, false, arc)
-        // Pen, bottom-right
-        val pen = Path().apply {
-            moveTo(w * 0.60f, h * 0.82f)
-            lineTo(w * 0.84f, h * 0.58f)
-            lineTo(w * 0.94f, h * 0.68f)
-            lineTo(w * 0.70f, h * 0.92f)
-            lineTo(w * 0.54f, h * 0.96f)
-            close()
-        }
-        canvas.drawPath(pen, edge)
-        canvas.drawPath(pen, fill)
         canvas.restore()
     }
 }
 
 /** Small round icon-only panel button, drawn like Boss's screenshot. */
 class PanelButtonView(context: Context, private val kind: Kind) : View(context) {
-    enum class Kind { VOL_UP, VOL_DOWN, PEN, ERASE }
+    enum class Kind { VOL_UP, VOL_DOWN }
 
     private val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (kind == Kind.PEN) 0xFFE8112D.toInt() else Color.WHITE
+        color = Color.WHITE
     }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFD8DDE3.toInt(); style = Paint.Style.STROKE
     }
     private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (kind == Kind.PEN) Color.WHITE else 0xFF333A42.toInt()
+        color = 0xFF333A42.toInt()
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
     private val glyphFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (kind == Kind.PEN) Color.WHITE else 0xFF333A42.toInt()
+        color = 0xFF333A42.toInt()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -355,10 +305,8 @@ class PanelButtonView(context: Context, private val kind: Kind) : View(context) 
         val w = width.toFloat(); val h = height.toFloat()
         val r = minOf(w, h) / 2f - 1f
         canvas.drawCircle(w / 2f, h / 2f, r, circle)
-        if (kind != Kind.PEN) {
-            ring.strokeWidth = w * 0.03f
-            canvas.drawCircle(w / 2f, h / 2f, r, ring)
-        }
+        ring.strokeWidth = w * 0.03f
+        canvas.drawCircle(w / 2f, h / 2f, r, ring)
         glyph.strokeWidth = w * 0.07f
         when (kind) {
             Kind.VOL_UP, Kind.VOL_DOWN -> {
@@ -377,29 +325,6 @@ class PanelButtonView(context: Context, private val kind: Kind) : View(context) 
                 if (kind == Kind.VOL_UP) {
                     canvas.drawArc(w * 0.46f, h * 0.26f, w * 0.90f, h * 0.74f, -55f, 110f, false, glyph)
                 }
-            }
-            Kind.PEN -> {
-                val pen = Path().apply {
-                    moveTo(w * 0.34f, h * 0.66f)
-                    lineTo(w * 0.62f, h * 0.28f)
-                    lineTo(w * 0.72f, h * 0.38f)
-                    lineTo(w * 0.44f, h * 0.76f)
-                    lineTo(w * 0.28f, h * 0.80f)
-                    close()
-                }
-                canvas.drawPath(pen, glyphFill)
-            }
-            Kind.ERASE -> {
-                val box = Path().apply {
-                    moveTo(w * 0.22f, h * 0.50f)
-                    lineTo(w * 0.42f, h * 0.32f)
-                    lineTo(w * 0.80f, h * 0.32f)
-                    lineTo(w * 0.80f, h * 0.68f)
-                    lineTo(w * 0.42f, h * 0.68f)
-                    close()
-                }
-                canvas.drawPath(box, glyph)
-                canvas.drawLine(w * 0.52f, h * 0.50f, w * 0.70f, h * 0.50f, glyph)
             }
         }
     }
