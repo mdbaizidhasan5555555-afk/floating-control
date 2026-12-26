@@ -233,7 +233,11 @@ class OverlayService : Service() {
 
 /** Boss's character image as the floating icon, round, small. */
 class IconView(context: Context) : View(context) {
-    private val bitmap = BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_img)
+    private val bitmap: android.graphics.Bitmap? = try {
+        val b64 = context.assets.open("icon.png.b64").bufferedReader().readText()
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } catch (e: Exception) { null }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     override fun onDraw(canvas: Canvas) {
