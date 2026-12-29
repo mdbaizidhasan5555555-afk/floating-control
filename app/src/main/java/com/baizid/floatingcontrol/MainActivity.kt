@@ -73,7 +73,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(14), 0, dp(4))
         })
         header.addView(TextView(this).apply {
-            text = "Volume"
+            text = "Volume + Pen"
             textSize = 14f
             setTextColor(0xFF666666.toInt())
             gravity = Gravity.CENTER
