@@ -298,6 +298,9 @@ class IconView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        // White round background behind the icon (Boss request).
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        canvas.drawCircle(width / 2f, height / 2f, minOf(width, height) / 2f, bg)
         if (bitmap != null) {
             canvas.drawBitmap(bitmap, null, android.graphics.RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
         }
